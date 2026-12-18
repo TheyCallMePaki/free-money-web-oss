@@ -1,0 +1,645 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  BANNED
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum CurrencyType {
+  ENERGY
+  ENERGY_SHARD
+  COIN
+  POINT
+  XP
+}
+
+enum LedgerDirection {
+  CREDIT
+  DEBIT
+}
+
+enum LedgerStatus {
+  APPROVED
+  PENDING
+  REJECTED
+  REVERSED
+  EXPIRED
+  LOCKED
+}
+
+enum OtpChallengeStatus {
+  PENDING
+  VERIFIED
+  EXPIRED
+  LOCKED
+}
+
+enum RewardedAdType {
+  AD_15_SEC
+  AD_30_SEC
+  AD_60_SEC
+}
+
+enum RewardedAdEventStatus {
+  COMPLETED
+  REJECTED
+}
+
+enum EnergyPurchaseStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  DISABLED
+}
+
+enum EnergyPurchaseProvider {
+  MOCK
+  NONE
+  FUTURE_PROVIDER
+}
+
+enum TaskVerificationType {
+  MANUAL
+  AUTO_LATER
+}
+
+enum TaskStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum TaskCompletionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum GameStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum GameSessionStatus {
+  STARTED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum MissionType {
+  DAILY
+  WEEKLY
+  ONE_TIME
+}
+
+enum MissionStatus {
+  ACTIVE
+  DISABLED
+  ARCHIVED
+}
+
+enum CampaignType {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum PrizeType {
+  VIRTUAL
+  SMALL_REAL
+  SPONSOR_LATER
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  ENDED
+  WINNER_SELECTED
+  ARCHIVED
+}
+
+enum CampaignWinnerStatus {
+  PENDING
+  APPROVED
+  DELIVERED
+  CANCELLED
+}
+
+enum ReferralStatus {
+  PENDING
+  VERIFIED
+  ACTIVE
+  REWARDED
+  REJECTED
+}
+
+enum ChestType {
+  DAILY
+  MISSION
+  WEEKLY
+}
+
+enum FraudSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model User {
+  id                      String             @id @default(cuid())
+  phone                   String             @unique
+  username                String             @unique
+  displayName             String
+  avatarUrl               String?
+  bio                     String?
+  email                   String?            @unique
+  birthDate               DateTime?
+  city                    String?
+  country                 String?
+  contactPhone            String?
+  profileCompletedAt      DateTime?
+  referralCode            String             @unique
+  referredByUserId        String?
+  signupBonusClaimedAt    DateTime?
+  status                  UserStatus         @default(ACTIVE)
+  role                    UserRole           @default(USER)
+  fraudNote               String?
+  hideFromLeaderboard     Boolean            @default(false)
+  campaignEntryBlocked    Boolean            @default(false)
+  pointsLocked            Boolean            @default(false)
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+  referredBy              User?              @relation("UserReferrals", fields: [referredByUserId], references: [id])
+  referrals               User[]             @relation("UserReferrals")
+  wallet                  Wallet?
+  ledgerEntries           LedgerEntry[]
+  dailyStates             DailyUserState[]
+  gameSessions            GameSession[]
+  missionProgress         MissionProgress[]
+  streakState             UserStreakState?
+  chestClaims             ChestClaim[]
+  levelRewardClaims       LevelRewardClaim[]
+  campaignEntries         CampaignEntry[]
+  wonCampaigns            Campaign[]         @relation("CampaignSelectedUser")
+  campaignWins            CampaignWinner[]
+  sentReferrals           Referral[]         @relation("SentReferrals")
+  receivedReferral        Referral?          @relation("ReceivedReferral")
+  fraudFlags              FraudFlag[]
+  authSessions            AuthSession[]
+  rewardedAdEvents        RewardedAdEvent[]
+  energyPurchases         EnergyPurchase[]
+  taskCompletions         TaskCompletion[]   @relation("UserTaskCompletions")
+  reviewedTaskCompletions TaskCompletion[]   @relation("AdminReviewedTaskCompletions")
+  adminAuditLogs          AdminAuditLog[]     @relation("AdminAuditActor")
+
+  @@index([status])
+  @@index([role])
+}
+
+model Wallet {
+  id                     String   @id @default(cuid())
+  userId                 String   @unique
+  baseEnergy             Int      @default(10)
+  bonusEnergy            Int      @default(0)
+  lastDailyEnergyRefreshAt DateTime @default(now())
+  extraEnergyEarnedToday Int      @default(0)
+  energyShardBalance     Int      @default(0)
+  coinBalance            Int      @default(0)
+  pointBalance           Int      @default(0)
+  xpBalance              Int      @default(0)
+  level                  Int      @default(1)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model LedgerEntry {
+  id             String          @id @default(cuid())
+  userId         String
+  currencyType   CurrencyType
+  direction      LedgerDirection
+  amount         Int
+  reason         String
+  sourceType     String
+  sourceId       String?
+  idempotencyKey String?
+  status         LedgerStatus    @default(APPROVED)
+  balanceAfter   Int
+  expiresAt      DateTime?
+  metadata       Json?
+  createdAt      DateTime        @default(now())
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([idempotencyKey])
+  @@index([userId, currencyType, createdAt])
+  @@index([sourceType, sourceId])
+  @@index([status])
+}
+
+model EconomyConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
+  description String
+  updatedByAdminId String?
+  updatedAt   DateTime @updatedAt
+}
+
+model OtpChallenge {
+  id                String             @id @default(cuid())
+  phone             String
+  codeHash          String
+  status            OtpChallengeStatus @default(PENDING)
+  attempts          Int                @default(0)
+  referralCode      String?
+  requestIp         String?
+  deviceFingerprint String?
+  expiresAt         DateTime
+  verifiedAt        DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([phone, createdAt])
+  @@index([status, expiresAt])
+}
+
+model AuthSession {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([revokedAt])
+}
+
+model DailyUserState {
+  id                 String   @id @default(cuid())
+  userId             String
+  date               DateTime
+  loginClaimed       Boolean  @default(false)
+  dailyEnergyClaimed Boolean  @default(false)
+  adsWatchedCount    Int      @default(0)
+  adPointsEarned     Int      @default(0)
+  energyShardsEarned Int      @default(0)
+  gamesPlayed        Int      @default(0)
+  gamesCompleted     Int      @default(0)
+  missionsCompleted  Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([date])
+}
+
+model RewardedAdEvent {
+  id                   String                @id @default(cuid())
+  userId               String
+  adType               RewardedAdType
+  pointsRewarded       Int
+  energyShardsRewarded Int
+  status               RewardedAdEventStatus
+  cooldownUntil        DateTime
+  createdAt            DateTime              @default(now())
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, adType, createdAt])
+  @@index([status, cooldownUntil])
+}
+
+model AdRewardConfig {
+  id                 String         @id @default(cuid())
+  adType             RewardedAdType @unique
+  durationSeconds    Int
+  rewardPoints       Int
+  rewardEnergyShards Int
+  enabled            Boolean        @default(false)
+  cooldownMinSeconds Int
+  cooldownMaxSeconds Int
+  dailyLimit         Int
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+}
+
+model EnergyPack {
+  id               String           @id @default(cuid())
+  title            String
+  shardAmount      Int
+  description      String
+  pricePlaceholder String
+  enabled          Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  purchases        EnergyPurchase[]
+
+  @@index([enabled, shardAmount])
+}
+
+model EnergyPurchase {
+  id          String                 @id @default(cuid())
+  userId      String
+  packId      String
+  shardAmount Int
+  status      EnergyPurchaseStatus   @default(PENDING)
+  provider    EnergyPurchaseProvider @default(NONE)
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pack        EnergyPack             @relation(fields: [packId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([status, provider])
+}
+
+model Task {
+  id                 String               @id @default(cuid())
+  title              String
+  description        String
+  rewardPoints       Int                  @default(0)
+  rewardCoins        Int                  @default(0)
+  rewardEnergyShards Int                  @default(0)
+  verificationType   TaskVerificationType
+  status             TaskStatus           @default(ACTIVE)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  completions        TaskCompletion[]
+
+  @@index([status, verificationType])
+}
+
+model TaskCompletion {
+  id                String               @id @default(cuid())
+  taskId            String
+  userId            String
+  status            TaskCompletionStatus @default(PENDING)
+  reviewedByAdminId String?
+  reviewNote        String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  task              Task                 @relation(fields: [taskId], references: [id])
+  user              User                 @relation("UserTaskCompletions", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedByAdmin   User?                @relation("AdminReviewedTaskCompletions", fields: [reviewedByAdminId], references: [id])
+
+  @@index([taskId, status])
+  @@index([userId, createdAt])
+}
+
+model Game {
+  id           String        @id @default(cuid())
+  slug         String        @unique
+  title        String
+  description  String
+  status       GameStatus    @default(ACTIVE)
+  energyCost   Int
+  minLevel     Int           @default(1)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  gameSessions GameSession[]
+}
+
+model GameSession {
+  id          String            @id @default(cuid())
+  userId      String
+  gameId      String
+  status      GameSessionStatus @default(STARTED)
+  energySpent Int
+  score       Int?
+  coinDelta   Int               @default(0)
+  xpEarned    Int               @default(0)
+  metadata    Json?
+  startedAt   DateTime          @default(now())
+  completedAt DateTime?
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game        Game              @relation(fields: [gameId], references: [id])
+
+  @@index([userId, startedAt])
+  @@index([gameId, status])
+}
+
+model Mission {
+  id                 String            @id @default(cuid())
+  slug               String            @unique
+  title              String
+  description        String
+  type               MissionType
+  triggerType        String
+  rewardPoints       Int               @default(0)
+  rewardCoins        Int               @default(0)
+  rewardXp           Int               @default(0)
+  rewardEnergy       Int               @default(0)
+  rewardEnergyShards Int               @default(0)
+  targetValue        Int
+  dailyCap           Int?
+  weeklyCap          Int?
+  status             MissionStatus     @default(ACTIVE)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  progress           MissionProgress[]
+}
+
+model MissionProgress {
+  id        String    @id @default(cuid())
+  userId    String
+  missionId String
+  periodKey String
+  progress  Int       @default(0)
+  completed Boolean   @default(false)
+  claimed   Boolean   @default(false)
+  claimedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mission   Mission   @relation(fields: [missionId], references: [id])
+
+  @@unique([userId, missionId, periodKey])
+  @@index([missionId, periodKey])
+}
+
+model UserStreakState {
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  currentDay           Int       @default(0)
+  lastClaimedPeriodKey String?
+  lastClaimedAt        DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ChestClaim {
+  id                 String    @id @default(cuid())
+  userId             String
+  chestType          ChestType
+  periodKey          String
+  rewardPoints       Int       @default(0)
+  rewardCoins        Int       @default(0)
+  rewardXp           Int       @default(0)
+  rewardEnergy       Int       @default(0)
+  rewardEnergyShards Int       @default(0)
+  rewardCosmetic     String?
+  createdAt          DateTime  @default(now())
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, chestType, periodKey])
+  @@index([chestType, periodKey])
+}
+
+model LevelRewardClaim {
+  id                 String   @id @default(cuid())
+  userId             String
+  level              Int
+  levelName          String
+  rewardPoints       Int      @default(0)
+  rewardCoins        Int      @default(0)
+  rewardBadge        String?
+  rewardProfileFrame String?
+  rewardTitle        String?
+  claimedAt          DateTime @default(now())
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, level])
+  @@index([level])
+}
+
+model Campaign {
+  id                String           @id @default(cuid())
+  title             String
+  description       String
+  type              CampaignType
+  entryCostPoints   Int
+  maxEntriesPerUser Int
+  prizeTitle        String
+  prizeDescription  String
+  prizeType         PrizeType        @default(VIRTUAL)
+  startsAt          DateTime
+  endsAt            DateTime
+  status            CampaignStatus   @default(DRAFT)
+  winnerUserId      String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  winnerUser        User?            @relation("CampaignSelectedUser", fields: [winnerUserId], references: [id])
+  entries           CampaignEntry[]
+  winners           CampaignWinner[]
+
+  @@index([type, status])
+  @@index([startsAt, endsAt])
+}
+
+model CampaignEntry {
+  id          String   @id @default(cuid())
+  campaignId  String
+  userId      String
+  entryCount  Int
+  pointsSpent Int
+  createdAt   DateTime @default(now())
+  campaign    Campaign @relation(fields: [campaignId], references: [id])
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, userId])
+  @@index([userId, createdAt])
+}
+
+model CampaignWinner {
+  id                String               @id @default(cuid())
+  campaignId        String               @unique
+  userId            String
+  prizeTitle        String
+  status            CampaignWinnerStatus @default(PENDING)
+  selectedByAdminId String?
+  selectionSource   String               @default("ADMIN_RANDOM")
+  approvedAt        DateTime?
+  deliveredAt       DateTime?
+  selectedAt        DateTime             @default(now())
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  campaign          Campaign             @relation(fields: [campaignId], references: [id])
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([selectedByAdminId, selectedAt])
+}
+
+model Referral {
+  id                String         @id @default(cuid())
+  inviterUserId     String
+  invitedUserId     String         @unique
+  invitedPhoneHash  String         @unique
+  status            ReferralStatus @default(PENDING)
+  rewardPoints      Int            @default(0)
+  signupIp          String?
+  deviceFingerprint String?
+  verifiedAt        DateTime?
+  activeAt          DateTime?
+  rewardedAt        DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  inviterUser       User           @relation("SentReferrals", fields: [inviterUserId], references: [id], onDelete: Cascade)
+  invitedUser       User           @relation("ReceivedReferral", fields: [invitedUserId], references: [id], onDelete: Cascade)
+
+  @@index([inviterUserId, status])
+}
+
+model FraudFlag {
+  id        String        @id @default(cuid())
+  userId    String
+  type      String
+  severity  FraudSeverity
+  message   String
+  metadata  Json?
+  resolved  Boolean       @default(false)
+  resolvedAt DateTime?
+  resolvedByAdminId String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, resolved])
+  @@index([severity, createdAt])
+}
+
+model AdminAuditLog {
+  id           String   @id @default(cuid())
+  actorUserId  String?
+  actorPhone   String?
+  actorRole    String?
+  action       String
+  resourceType String?
+  resourceId   String?
+  targetUserId String?
+  targetPhone  String?
+  beforeJson   Json?
+  afterJson    Json?
+  metadata     Json?
+  ipAddress    String?
+  userAgent    String?
+  sessionId    String?
+  requestId    String?
+  severity     String   @default("INFO")
+  createdAt    DateTime @default(now())
+  actorUser    User?    @relation("AdminAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId])
+  @@index([action])
+  @@index([targetUserId])
+  @@index([createdAt])
+  @@index([severity])
+}
